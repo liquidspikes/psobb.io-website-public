@@ -12,7 +12,7 @@ The website and game server run side-by-side so players can register, manage cha
 * **Frontend Pages & Modular Player Portal:** Vanilla HTML, Glassmorphism CSS (`css/`), and Vanilla JavaScript (`js/pso_utils.js`, `js/main.js`, plus service worker `sw.js`). Authenticated portal views are structured cleanly as pluggable modules under `includes/portal/modules/` and `includes/portal/custom_modules/`.
 * **Backend Layer:** Standalone Vanilla PHP 8 endpoints under `api/`, backed by shared core libraries:
   * `api/config.php` — 3-tier config loader, `SQLiteSessionHandler`, CSRF checks, Discord Bearer auth (`require_bot_auth()`), NewServ command runner (`newserv_shell_exec()`).
-  * `api/db.php` — SQLite WAL connection factory (`get_db()`) and `PRAGMA user_version`-gated schema migrations (`PSO_DB_SCHEMA_VERSION = 2`, 25 verified tables).
+  * `api/db.php` — SQLite WAL connection factory (`get_db()`) and `PRAGMA user_version`-gated schema migrations (`PSO_DB_SCHEMA_VERSION = 3`, 25 verified tables).
   * `api/pso_constants.php` — Canonical Blue Burst classes (`PSO_CHAR_CLASSES`), Section IDs (`PSO_SECTION_IDS`), techniques (`PSO_TECHNIQUES`), Episode I/II/IV floor name maps (`PSO_EPISODE_FLOORS`), unsealable item IDs, 20-byte `ItemData` helpers, and `get_db_path()`.
   * `api/newserv_client.php` — Unified NewServ REST HTTP client (`newserv_http_get_json()`, `newserv_fetch_clients()`, `newserv_fetch_lobbies()`, `newserv_fetch_summary()`, UTF-8/Shift-JIS sanitization, Zero-EXP loading guard `newserv_is_client_loading()`).
   * `api/bounty_*.php` — Modular Bounty System Rework (`bounty_system.php`, `bounty_contracts.php`, `bounty_rewards.php`, `bounty_lore.php`, `bounty_generator.php`).

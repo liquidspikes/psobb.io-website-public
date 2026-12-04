@@ -13,7 +13,7 @@ require_once __DIR__ . '/exception_logger.php';
 require_once __DIR__ . '/pso_constants.php';
 
 if (!defined('PSO_DB_SCHEMA_VERSION')) {
-    define('PSO_DB_SCHEMA_VERSION', 2);
+    define('PSO_DB_SCHEMA_VERSION', 3);
 }
 
 /**
