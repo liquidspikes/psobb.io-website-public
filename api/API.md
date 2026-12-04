@@ -402,7 +402,7 @@ Character save data is read from `get_newserv_players_dir()` (`NEWSERV_PLAYERS_D
 
 ## Database schema
 
-SQLite at `get_db_path()` (default `db/website.db`) in **WAL mode** (`busyTimeout = 30000ms`), initialized by `db/init_db.php` and migrated atomically by `api/db.php` (`PRAGMA user_version` / `PSO_DB_SCHEMA_VERSION = 2` — 25 verified tables). Callers always finalize/close read cursors before writes to prevent `SQLITE_BUSY_SNAPSHOT`.
+SQLite at `get_db_path()` (default `db/website.db`) in **WAL mode** (`busyTimeout = 30000ms`), initialized by `db/init_db.php` and migrated atomically by `api/db.php` (`PRAGMA user_version` / `PSO_DB_SCHEMA_VERSION = 3` — 25 verified tables). Callers always finalize/close read cursors before writes to prevent `SQLITE_BUSY_SNAPSHOT`.
 
 | Table | Purpose |
 |-------|---------|
