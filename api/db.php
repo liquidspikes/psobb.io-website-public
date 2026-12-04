@@ -283,7 +283,7 @@ function run_db_migrations(SQLite3 $db): void
             $db->exec("ALTER TABLE users ADD COLUMN is_admin INTEGER DEFAULT 0");
         }
 
-        // Ensure email, created_at, and expires_at exist in password_resets
+        // Ensure username, email, created_at, and expires_at exist in password_resets
         $pwCols = [];
         $result = $db->query("PRAGMA table_info(password_resets)");
         if ($result) {
@@ -291,6 +291,9 @@ function run_db_migrations(SQLite3 $db): void
                 $pwCols[] = $row['name'];
             }
             $result->finalize();
+        }
+        if (!in_array('username', $pwCols)) {
+            $db->exec("ALTER TABLE password_resets ADD COLUMN username TEXT");
         }
         if (!in_array('email', $pwCols)) {
             $db->exec("ALTER TABLE password_resets ADD COLUMN email TEXT");
