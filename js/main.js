@@ -3884,6 +3884,9 @@ const tekkerI18n = {
         tierLocked: "Weapon tier {tier} is locked. Select more tokens to unlock it.",
         noDupes: "For Tier {tier} weapons with {count} token(s), you must select different items (no duplicates allowed).",
         maxDupes: "You can select at most {max} duplicates of the same Tier {tier} weapon.",
+        comboNoDupes: "Combination weapons lose 1 selector slot: you can select at most 1 copy of this Tier {tier} weapon with {count} token(s).",
+        comboMaxDupes: "Combination weapons lose 1 selector slot: you can select at most {max} duplicates of this Tier {tier} weapon.",
+        comboTag: " [Combo]",
         tierSuffix: " (Tier {tier})"
     },
     jp: {
@@ -3910,6 +3913,9 @@ const tekkerI18n = {
         tierLocked: "ティア {tier} の武器はロックされています。より多くのトークンを選択してアンロックしてください。",
         noDupes: "{count}個のトークンでティア {tier} の武器を選ぶ場合、すべて異なる武器を選択する必要があります（重複不可）。",
         maxDupes: "同じティア {tier} 武器は最大 {max} 個までしか選択できません。",
+        comboNoDupes: "合成武器は選択枠が1つ減少します：{count}個のトークンで選択できるこのティア {tier} 武器は最大1つです。",
+        comboMaxDupes: "合成武器は選択枠が1つ減少します：このティア {tier} 武器は最大 {max} 個までしか選択できません。",
+        comboTag: " [合成]",
         tierSuffix: " (Tier {tier})"
     },
     ru: {
@@ -3936,9 +3942,18 @@ const tekkerI18n = {
         tierLocked: "Оружие уровня {tier} заблокировано. Выберите больше жетонов для разблокировки.",
         noDupes: "Для оружия {tier}★ с {count} жетоном(ами) нужно выбрать разные предметы (без дубликатов).",
         maxDupes: "Можно выбрать максимум {max} одинаковых оружия {tier}★.",
+        comboNoDupes: "Комбинируемое оружие теряет 1 слот: при {count} жетоне(ах) можно выбрать не более 1 копии этого оружия {tier}★.",
+        comboMaxDupes: "Комбинируемое оружие теряет 1 слот: можно выбрать не более {max} копий этого оружия {tier}★.",
+        comboTag: " [Комбо]",
         tierSuffix: " ({tier}★)"
     }
 };
+
+// Weapons used in item combinations/conversions lose 1 duplicate selector slot (min 1).
+const comboWeaponHexes = new Set(['00B700', '001500', '004E00', '001001']);
+function isComboWeapon(hex) {
+    return comboWeaponHexes.has(hex);
+}
 
 const tier9Weapons = [
     // Hunter
@@ -4178,7 +4193,8 @@ window.syncWeaponDropdowns = function (changedSelectId, _unused, classFilterChan
         el.innerHTML = filteredWeapons.map(w => {
             const selectedAttr = (w.hex === valToSet) ? 'selected' : '';
             const tierSuffix = t.tierSuffix.replace('{tier}', w.tier);
-            const labelName = (lang === 'jp' ? w.jp : w.en) + tierSuffix;
+            const comboSuffix = isComboWeapon(w.hex) ? t.comboTag : '';
+            const labelName = (lang === 'jp' ? w.jp : w.en) + tierSuffix + comboSuffix;
             return `<option value="${w.hex}" ${selectedAttr}>${labelName}</option>`;
         }).join('');
 
@@ -4214,10 +4230,15 @@ window.syncWeaponDropdowns = function (changedSelectId, _unused, classFilterChan
                 selectionErrorMsg = t.tierLocked.replace('{tier}', tier);
                 break;
             }
-            const maxAllowed = count - (tier - 9);
+            const isCombo = isComboWeapon(hex);
+            const maxAllowed = Math.max(1, (count - (tier - 9)) - (isCombo ? 1 : 0));
             if (counts[hex] > maxAllowed) {
                 hasSelectionError = true;
-                if (maxAllowed === 1) {
+                if (isCombo && maxAllowed === 1) {
+                    selectionErrorMsg = t.comboNoDupes.replace('{tier}', tier).replace('{count}', count);
+                } else if (isCombo) {
+                    selectionErrorMsg = t.comboMaxDupes.replace('{max}', maxAllowed).replace('{tier}', tier);
+                } else if (maxAllowed === 1) {
                     selectionErrorMsg = t.noDupes.replace('{tier}', tier).replace('{count}', count);
                 } else {
                     selectionErrorMsg = t.maxDupes.replace('{max}', maxAllowed).replace('{tier}', tier);
