@@ -215,6 +215,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         '003A00' => "MADAM'S PARASOL",
     ];
 
+    // Weapons used in item combinations/conversions lose 1 duplicate selector slot (min 1).
+    $combo_weapons = [
+        '00B700' => true, // SHOUREN (+ Guren -> Jizai)
+        '001500' => true, // FLAME VISIT (+ Photon Booster -> Burning Visit)
+        '004E00' => true, // PANZER FAUST (+ Photon Booster -> Iron Faust)
+        '001001' => true, // AGITO 1975 (NPC conversion -> Orotiagito)
+    ];
+
     // Allowed weapons dynamically unlock based on number of tokens claimed
     $tokenCount = count($tokenIds);
 
@@ -240,10 +248,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             exit;
         }
 
-        $maxAllowed = $tokenCount - ($tier - 9);
+        $isCombo = isset($combo_weapons[$w]);
+        $maxAllowed = max(1, ($tokenCount - ($tier - 9)) - ($isCombo ? 1 : 0));
         if ($c > $maxAllowed) {
             http_response_code(400);
-            echo json_encode(['error' => 'Weapon duplication count exceeds the allowance for the selected tier and tokens.']);
+            if ($isCombo && $maxAllowed === 1) {
+                echo json_encode(['error' => "Combination weapons lose 1 selector slot: you can select at most 1 copy of this Tier {$tier} weapon with {$tokenCount} token(s)."]);
+            } elseif ($isCombo) {
+                echo json_encode(['error' => "Combination weapons lose 1 selector slot: you can select at most {$maxAllowed} duplicates of this Tier {$tier} weapon."]);
+            } elseif ($maxAllowed === 1) {
+                echo json_encode(['error' => "With {$tokenCount} token(s), you must select distinct items for Tier {$tier} weapons (no duplicates allowed)."]);
+            } else {
+                echo json_encode(['error' => "You can select at most {$maxAllowed} duplicates of the same Tier {$tier} weapon."]);
+            }
             exit;
         }
     }

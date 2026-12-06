@@ -61,6 +61,58 @@ if (!$authenticated) {
     exit;
 }
 
+/**
+ * Roll weighted non-zero Hit base (5-45): ~80% in 5-25, ~20% in 30-45.
+ */
+function rollWeightedHitBase(): int {
+    $r = random_int(1, 100);
+    if ($r <= 80) {
+        $low = [5, 10, 15, 20, 25];
+        return $low[array_rand($low)];
+    }
+    if ($r <= 88) return 30;
+    if ($r <= 94) return 35;
+    if ($r <= 98) return 40;
+    return 45;
+}
+
+/**
+ * Maximum active/scrambled value per attribute column (Hit caps at 55%, others 90%).
+ */
+function tekkerMaxStatCap(string $col): int {
+    return ($col === 'hit') ? 55 : 90;
+}
+
+/**
+ * Scramble active stats from stored base_* values, clamp per attribute, and persist.
+ */
+function rerollTekkerDropStats(SQLite3 $db, string $dropId, array $dropRow): array {
+    $variances = [-10, -5, 0, 5, 10];
+    $slugs = ['native', 'abeast', 'machine', 'dark', 'hit'];
+    $out = [];
+    foreach ($slugs as $s) {
+        $base = (int)($dropRow['base_' . $s] ?? 0);
+        if ($base > 0) {
+            $v = $variances[random_int(0, 4)];
+            $out[$s] = max(0, min(tekkerMaxStatCap($s), $base + $v));
+        } else {
+            $out[$s] = 0;
+        }
+    }
+    $upd = $db->prepare("UPDATE tekker_active_drops SET
+        stat_native = :n, stat_abeast = :a, stat_machine = :m, stat_dark = :d, stat_hit = :h,
+        guesses_since_shift = 0
+        WHERE drop_id = :id");
+    $upd->bindValue(':n', $out['native'], SQLITE3_INTEGER);
+    $upd->bindValue(':a', $out['abeast'], SQLITE3_INTEGER);
+    $upd->bindValue(':m', $out['machine'], SQLITE3_INTEGER);
+    $upd->bindValue(':d', $out['dark'], SQLITE3_INTEGER);
+    $upd->bindValue(':h', $out['hit'], SQLITE3_INTEGER);
+    $upd->bindValue(':id', $dropId, SQLITE3_TEXT);
+    $upd->execute();
+    return $out;
+}
+
 // --- Dispatch ---
 $in = json_decode(file_get_contents('php://input'), true);
 if (!is_array($in)) $in = [];
@@ -104,6 +156,11 @@ try {
                     if ($cat === $locked1 || $cat === $locked2) {
                         $baseMap[$cat] = 0;
                         $activeMap[$cat] = 0;
+                    } elseif ($cat === 'Hit') {
+                        $b = rollWeightedHitBase();
+                        $v = $variances[random_int(0, 4)];
+                        $baseMap[$cat] = $b;
+                        $activeMap[$cat] = max(0, min(55, $b + $v));
                     } else {
                         $b = random_int(3, 16) * 5;
                         $v = $variances[random_int(0, 4)];
@@ -211,32 +268,7 @@ try {
                 $result = ['ok' => false, 'error' => 'Drop not found'];
                 break;
             }
-            $variances = [-10, -5, 0, 5, 10];
-            $categories = ['Native', 'A.Beast', 'Machine', 'Dark', 'Hit'];
-            $slugs = ['Native' => 'native', 'A.Beast' => 'abeast', 'Machine' => 'machine', 'Dark' => 'dark', 'Hit' => 'hit'];
-            $out = [];
-            foreach ($categories as $cat) {
-                $s = $slugs[$cat];
-                $base = (int)($d['base_' . $s] ?? 0);
-                if ($base > 0) {
-                    $v = $variances[array_rand($variances)];
-                    $val = max(0, min(90, $base + $v));
-                } else {
-                    $val = 0;
-                }
-                $out[$s] = $val;
-            }
-            $upd = $db->prepare("UPDATE tekker_active_drops SET
-                stat_native = :n, stat_abeast = :a, stat_machine = :m, stat_dark = :d, stat_hit = :h,
-                guesses_since_shift = 0
-                WHERE drop_id = :id");
-            $upd->bindValue(':n', $out['native'], SQLITE3_INTEGER);
-            $upd->bindValue(':a', $out['abeast'], SQLITE3_INTEGER);
-            $upd->bindValue(':m', $out['machine'], SQLITE3_INTEGER);
-            $upd->bindValue(':d', $out['dark'], SQLITE3_INTEGER);
-            $upd->bindValue(':h', $out['hit'], SQLITE3_INTEGER);
-            $upd->bindValue(':id', $dropId, SQLITE3_TEXT);
-            $upd->execute();
+            $out = rerollTekkerDropStats($db, $dropId, $d);
             $result = [
                 'ok' => true,
                 'stat_native' => $out['native'],
@@ -260,24 +292,7 @@ try {
             $shiftTriggered = false;
             if ($count >= 12) {
                 $shiftTriggered = true;
-                $variances = [-10, -5, 0, 5, 10];
-                $slugs = ['native', 'abeast', 'machine', 'dark', 'hit'];
-                $out = [];
-                foreach ($slugs as $s) {
-                    $base = (int)($d['base_' . $s] ?? 0);
-                    $out[$s] = ($base > 0) ? max(0, min(90, $base + $variances[array_rand($variances)])) : 0;
-                }
-                $upd = $db->prepare("UPDATE tekker_active_drops SET
-                    stat_native = :n, stat_abeast = :a, stat_machine = :m, stat_dark = :d, stat_hit = :h,
-                    guesses_since_shift = 0
-                    WHERE drop_id = :id");
-                $upd->bindValue(':n', $out['native'], SQLITE3_INTEGER);
-                $upd->bindValue(':a', $out['abeast'], SQLITE3_INTEGER);
-                $upd->bindValue(':m', $out['machine'], SQLITE3_INTEGER);
-                $upd->bindValue(':d', $out['dark'], SQLITE3_INTEGER);
-                $upd->bindValue(':h', $out['hit'], SQLITE3_INTEGER);
-                $upd->bindValue(':id', $dropId, SQLITE3_TEXT);
-                $upd->execute();
+                rerollTekkerDropStats($db, $dropId, $d);
             } else {
                 $upd = $db->prepare("UPDATE tekker_active_drops SET guesses_since_shift = :c WHERE drop_id = :id");
                 $upd->bindValue(':c', $count, SQLITE3_INTEGER);
@@ -382,7 +397,7 @@ try {
             $hasAr = array_key_exists('attemptsRemaining', $in) && $in['attemptsRemaining'] !== null;
             $hasLga = array_key_exists('lastGuessAt', $in) && $in['lastGuessAt'] !== null;
             $au = (int)($in['attemptsUsed'] ?? 0);
-            $ma = (int)($in['maxAttempts'] ?? 5);
+            $ma = (int)($in['maxAttempts'] ?? 3);
             $la = $hasLa ? (int)$in['lifetimeAttempts'] : $au;
             $ar = $hasAr ? (int)$in['attemptsRemaining'] : max(0, $ma - $au);
             $lga = $hasLga ? (string)$in['lastGuessAt'] : null;
