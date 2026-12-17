@@ -248,33 +248,47 @@ if ($account_id) {
                 <h2>🔥 <?= __('Active Server Events') ?></h2>
             </div>
             
+            <?php
+                $has_winter_solstice_event = false;
+                foreach ($active_community_events as $active_ce) {
+                    $ce_rw = (string)($active_ce['reward_item_string'] ?? '');
+                    if (stripos($ce_rw, 'Winter Solstice') !== false || stripos($ce_rw, 'WINTER_SOLSTICE_LOOT') !== false) {
+                        $has_winter_solstice_event = true;
+                        break;
+                    }
+                }
+            ?>
             <!-- Widescreen Event Reward Scaling Tier Chart Banner -->
             <div class="reward-scaling-banner">
                 <div class="reward-scaling-intro">
                     <h3>🎁 <?= __('Event Reward Scaling') ?></h3>
-                    <p><?= __('Server-wide community events now feature prestigious, dynamic reward scaling based on your personal contribution points:') ?></p>
+                    <p><?= __('Server-wide community events feature dynamic item and Photon Drop reward scaling based on your personal contribution points:') ?></p>
                 </div>
                 <div class="reward-scaling-grid-container">
                     <div class="reward-scaling-grid">
                         <div class="reward-scaling-item">
                             <span class="reward-scaling-item-title"><?= __('Base Reward') ?></span>
-                            <span class="reward-scaling-item-desc"><?= __('1x Random Level-Fit Rare Drop + 5,000 Meseta') ?></span>
+                            <span class="reward-scaling-item-desc"><?= __('1x Event Rare Drop + 1 Photon Drop') ?></span>
                         </div>
                         <div class="reward-scaling-item">
                             <span class="reward-scaling-item-title"><?= __('Drop Escalation') ?></span>
-                            <span class="reward-scaling-item-desc"><?= __('+1 Rare Drop & +5,000 Meseta for every 50 points earned') ?></span>
+                            <span class="reward-scaling-item-desc"><?= __('+1 Rare Drop per 50 pts & +1 Photon Drop per 25 pts') ?></span>
                         </div>
                         <div class="reward-scaling-item">
                             <span class="reward-scaling-item-title"><?= __('Ultimate Cap') ?></span>
-                            <span class="reward-scaling-item-desc"><?= __('Capped at a massive 10x Rare Drops + 50,000 Meseta (at 450+ points)') ?></span>
+                            <span class="reward-scaling-item-desc"><?= __('Capped at 10x Rare Drops (450+ pts) + 20 Photon Drops (475+ pts)') ?></span>
                         </div>
                         <div class="reward-scaling-item">
                             <span class="reward-scaling-item-title"><?= __('Leaderboard Bonus') ?></span>
-                            <span class="reward-scaling-item-desc"><?= __('The Top 3 leaderboard champions receive a grand 100,000 Meseta cash prize!') ?></span>
+                            <span class="reward-scaling-item-desc"><?= __('The Top 3 leaderboard champions receive 40 Photon Drops + a Top 3 Bonus Pick!') ?></span>
                         </div>
                     </div>
                     <div class="reward-scaling-note">
-                        * <?= __('Note: Random Rare drops are dynamically drawn fit for your character class and level at the moment of claiming!') ?>
+                        <?php if ($has_winter_solstice_event): ?>
+                            * <?= __('Note: Winter Solstice drops roll from the curated Winter, Ice/Freeze & Holiday Gift pool with rolled weapon attributes and Hit%!') ?>
+                        <?php else: ?>
+                            * <?= __('Note: Random Rare drops are dynamically drawn fit for your character class and level at the moment of claiming!') ?>
+                        <?php endif; ?>
                     </div>
                 </div>
             </div>
