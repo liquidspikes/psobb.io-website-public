@@ -88,6 +88,50 @@ function community_enemy_kill_points(array $entries, string $target): int
 }
 
 /**
+ * Computes a positive delta for a monotonically increasing per-connection telemetry counter.
+ * First sight (null previous state) yields 0; a lower current reading resets cleanly to $current.
+ */
+function community_counter_delta(?int $current, ?int $prev): int
+{
+    if ($current === null || $current < 0 || $prev === null || $prev < 0) {
+        return 0;
+    }
+    if ($current < $prev) {
+        return $current;
+    }
+    return $current - $prev;
+}
+
+/**
+ * Returns the Groundhog Day Freeze/Thaw difficulty multiplier (Normal 1x, Hard 2x, VHard 3x, Ult 4x).
+ */
+function community_status_event_multiplier(string $difficulty): int
+{
+    $norm = strtolower(trim($difficulty));
+    if ($norm === 'ultimate') {
+        return 4;
+    }
+    if ($norm === 'very hard' || $norm === 'vhard') {
+        return 3;
+    }
+    if ($norm === 'hard') {
+        return 2;
+    }
+    return 1;
+}
+
+/**
+ * Computes community-event points for FREEZE_ENEMIES / FIRE_HITS counters.
+ */
+function community_status_event_points(int $count, string $difficulty): int
+{
+    if ($count <= 0) {
+        return 0;
+    }
+    return $count * community_status_event_multiplier($difficulty);
+}
+
+/**
  * Indexes NewServ /y/lobbies entries by LobbyID.
  */
 function cron_community_build_lobby_maps(array $lobbies): array
@@ -116,9 +160,12 @@ function cron_community_process_clients(SQLite3 $db, array $clients, array $lobb
 {
     list($lobby_episode_map, $lobby_difficulty_map, $lobby_is_game_map) = cron_community_build_lobby_maps($lobbies);
 
-    // Pre-pass: compute per-client enemy kill deltas and aggregate co-op kills per active game room.
+    // Pre-pass: compute per-client enemy kill and freeze/fire deltas and aggregate co-op totals per active game room.
     $own_kill_deltas = [];
     $lobby_kill_entries = [];
+    $own_status_pts = [];
+    $lobby_freeze_pts = [];
+    $lobby_fire_pts = [];
     foreach ($clients as $client) {
         if (!isset($client['Account']['AccountID'])) continue;
         $accId = (string)$client['Account']['AccountID'];
@@ -137,9 +184,34 @@ function cron_community_process_clients(SQLite3 $db, array $clients, array $lobb
 
         $lobby_id = $client['LobbyID'] ?? null;
         $is_game = ($lobby_id !== null) ? !empty($lobby_is_game_map[$lobby_id]) : false;
+        $lobby_difficulty = ($lobby_id !== null && isset($lobby_difficulty_map[$lobby_id])) ? $lobby_difficulty_map[$lobby_id] : 'Normal';
         if ($is_game && $lobby_id !== null && !empty($deltas['entries'])) {
             foreach ($deltas['entries'] as $entry) {
                 $lobby_kill_entries[$lobby_id][] = $entry;
+            }
+        }
+
+        $same_char = !isset($prev_state['char_name']) || $prev_state['char_name'] === $curr_char_name;
+        $curr_freeze = isset($client['EnemyFreezeCount']) ? (int)$client['EnemyFreezeCount'] : null;
+        $prev_freeze = ($same_char && isset($prev_state['freeze_count'])) ? (int)$prev_state['freeze_count'] : null;
+        $freeze_pts = community_status_event_points(community_counter_delta($curr_freeze, $prev_freeze), $lobby_difficulty);
+
+        $curr_fire = isset($client['EnemyFireHitCount']) ? (int)$client['EnemyFireHitCount'] : null;
+        $prev_fire = ($same_char && isset($prev_state['fire_hit_count'])) ? (int)$prev_state['fire_hit_count'] : null;
+        $fire_pts = community_status_event_points(community_counter_delta($curr_fire, $prev_fire), $lobby_difficulty);
+
+        $own_status_pts[$state_key] = [
+            'freeze' => $freeze_pts,
+            'fire' => $fire_pts,
+            'curr_freeze' => $curr_freeze,
+            'curr_fire' => $curr_fire,
+        ];
+        if ($is_game && $lobby_id !== null) {
+            if ($freeze_pts > 0) {
+                $lobby_freeze_pts[$lobby_id] = ($lobby_freeze_pts[$lobby_id] ?? 0) + $freeze_pts;
+            }
+            if ($fire_pts > 0) {
+                $lobby_fire_pts[$lobby_id] = ($lobby_fire_pts[$lobby_id] ?? 0) + $fire_pts;
             }
         }
     }
@@ -231,6 +303,17 @@ function cron_community_process_clients(SQLite3 $db, array $clients, array $lobb
                 $room_pts = ($is_game && $lobby_id !== null)
                     ? community_enemy_kill_points($lobby_kill_entries[$lobby_id] ?? [], $target_val)
                     : $own_pts;
+                $ce_global_delta = $own_pts;
+                $dedup_scope = ($is_game && $lobby_id !== null) ? ('lobby_' . $lobby_id) : ('solo_' . $state_key);
+                if ($room_pts > 0 && empty($credited_enemy_accounts[$ce['id']][$dedup_scope][$accId])) {
+                    $ce_contribution = $room_pts;
+                    $credited_enemy_accounts[$ce['id']][$dedup_scope][$accId] = true;
+                }
+            } elseif ($ce['goal_type'] === 'FREEZE_ENEMIES' || $ce['goal_type'] === 'FIRE_HITS') {
+                $metric = ($ce['goal_type'] === 'FREEZE_ENEMIES') ? 'freeze' : 'fire';
+                $own_pts = $own_status_pts[$state_key][$metric] ?? 0;
+                $room_map = ($metric === 'freeze') ? $lobby_freeze_pts : $lobby_fire_pts;
+                $room_pts = ($is_game && $lobby_id !== null) ? ($room_map[$lobby_id] ?? 0) : $own_pts;
                 $ce_global_delta = $own_pts;
                 $dedup_scope = ($is_game && $lobby_id !== null) ? ('lobby_' . $lobby_id) : ('solo_' . $state_key);
                 if ($room_pts > 0 && empty($credited_enemy_accounts[$ce['id']][$dedup_scope][$accId])) {
@@ -535,6 +618,8 @@ function cron_community_process_clients(SQLite3 $db, array $clients, array $lobb
             'kill_counts' => !empty($own_kill_deltas[$state_key]['has'])
                 ? $own_kill_deltas[$state_key]['state']
                 : ($prev_state['kill_counts'] ?? null),
+            'freeze_count' => $own_status_pts[$state_key]['curr_freeze'] ?? ($prev_state['freeze_count'] ?? null),
+            'fire_hit_count' => $own_status_pts[$state_key]['curr_fire'] ?? ($prev_state['fire_hit_count'] ?? null),
         ];
     }
 
