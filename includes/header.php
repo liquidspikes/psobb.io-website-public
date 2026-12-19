@@ -95,9 +95,11 @@ start_secure_session();
 
                 <li class="dropdown">
                     <a href="javascript:void(0)"
-                        class="dropbtn <?php echo in_array($current_page, ['team', 'about']) ? 'active' : ''; ?>"><?= __('Community') ?>
+                        class="dropbtn <?php echo in_array($current_page, ['team', 'about', 'release_notes']) ? 'active' : ''; ?>"><?= __('Community') ?>
                         <i class="fas fa-caret-down"></i></a>
                     <div class="dropdown-content">
+                        <a href="/release_notes.php"
+                            class="<?php echo ($current_page == 'release_notes') ? 'active' : ''; ?>"><?= __('Release Notes') ?></a>
                         <a href="/team.php" id="nav-team-link" style="display: none;"
                             class="<?php echo ($current_page == 'team') ? 'active' : ''; ?>"><?= __('Team List') ?></a>
                         <a href="/about.php"

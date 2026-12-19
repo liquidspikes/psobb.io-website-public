@@ -6,9 +6,13 @@
  * Renders the hero banner, latest news/events, and the live server status sidebar.
  * Automatically connects to NewServ's API via JS to pull active player counts.
  */
+require_once __DIR__ . '/includes/release_notes_lib.php';
 $page_title = 'PSOBB Private Server';
 $current_page = 'home';
 include 'includes/header.php';
+
+$allReleaseNotes = load_release_notes();
+$latestReleaseNote = $allReleaseNotes[0] ?? null;
 ?>
 
     <main class="container">
@@ -45,6 +49,35 @@ include 'includes/header.php';
                     <p style="margin-top: 10px;"><em>Good luck down there, Hunters! Stay safe on the surface.</em></p>
                 </article>
                 <!-- AUTO-MISSION-END -->
+
+                <?php if ($latestReleaseNote !== null):
+                    $latestRnDate = format_release_note_date($latestReleaseNote['posted_at'] ?? '');
+                    $latestRnAnchor = 'rn-' . preg_replace('/[^a-z0-9_-]+/i', '-', strtolower($latestReleaseNote['id']));
+                ?>
+                <article class="news-item animate-fade-in release-note-home-card">
+                    <div class="rn-card-meta">
+                        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                            <span class="rn-badge rn-badge-latest"><?= __('Latest Release Note') ?></span>
+                            <span class="rn-badge rn-badge-id"><?= htmlspecialchars($latestReleaseNote['id']) ?></span>
+                            <?php if ($latestRnDate !== ''): ?>
+                                <span class="rn-date"><i class="far fa-calendar-alt"></i> <?= htmlspecialchars($latestRnDate) ?></span>
+                            <?php endif; ?>
+                        </div>
+                        <a href="release_notes.php" class="rn-archive-link">
+                            <?= sprintf(__('All Releases (%d)'), count($allReleaseNotes)) ?> <i class="fas fa-arrow-right"></i>
+                        </a>
+                    </div>
+                    <h3><?= htmlspecialchars($latestReleaseNote['title']) ?></h3>
+                    <div class="rn-body">
+                        <?= render_release_note_markdown($latestReleaseNote['body']) ?>
+                    </div>
+                    <div class="rn-home-footer">
+                        <a href="release_notes.php#<?= htmlspecialchars($latestRnAnchor) ?>" class="dl-btn rn-home-btn">
+                            <i class="fas fa-scroll"></i> <?= __('View Full Release Notes Archive') ?>
+                        </a>
+                    </div>
+                </article>
+                <?php endif; ?>
 
                 <article class="news-item">
                     <div class="event-badge" style="background: #5865F2; color: #fff; padding: 2px 8px; display: inline-block; border-radius: 4px; font-size: 0.8rem; margin-bottom: 0.5rem; font-weight: bold;"><?= __('System Update') ?></div>
@@ -96,6 +129,7 @@ include 'includes/header.php';
                     <h3><?= __('Quick Links') ?></h3>
                     <ul class="sidebar-links">
                         <li><a href="downloads.php"><?= __('Download Client') ?></a></li>
+                        <li><a href="release_notes.php"><?= __('Release Notes') ?></a></li>
                         <li><a href="stats.php"><?= __('View Full Stats') ?></a></li>
                         <?php if (is_feature_enabled('bounties')): ?>
                         <li><a href="missions.php" style="color: var(--pso-orange);"><?= __('Bounty Board') ?></a></li>
