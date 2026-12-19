@@ -5,6 +5,7 @@
  * Displays the full chronological archive of server, quest, client, and portal
  * release notes mirrored from Discord #patch-notes.
  */
+require_once __DIR__ . '/api/config.php';
 require_once __DIR__ . '/includes/release_notes_lib.php';
 
 $page_title = __('Release Notes - PSOBB Private Server');
