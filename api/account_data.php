@@ -60,6 +60,10 @@ if ($foundAccount) {
     $isAdmin = ($flags & 0x07) !== 0;     
     $foundAccount['isAdmin'] = $isAdmin;
 
+    // Derive initial Auto-Bank boolean from Account::UserFlag::AUTO_BANK (0x00000002)
+    $userFlags = (int)($foundAccount['UserFlags'] ?? 0);
+    $foundAccount['auto_bank'] = (($userFlags & 0x00000002) !== 0);
+
     // Fetch external integrations (Discord OAuth & notification preferences) from local SQLite DB
     require_once 'db.php';
     $db = get_db();

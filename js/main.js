@@ -402,6 +402,9 @@ function showDashboard(user) {
         // Initialize Discord streak DM checkbox preference
         loadDiscordStreakPref();
 
+        // Initialize Auto-Bank pickup checkbox preference
+        loadAutoBankPref();
+
         // Check for special item deliveries (widget is hidden unless count > 0)
         loadSpecialDeliveries();
 
@@ -1421,6 +1424,13 @@ window.switchDashboardTab = function (tabId) {
             if (tabId === 'tab-bank') renderActiveBank();
         } else {
             window.loadCharSlot(window.activeSlot || 0);
+        }
+        if (tabId === 'tab-bank' && window.loadAutoBankPref) {
+            window.loadAutoBankPref();
+        }
+    } else if (tabId === 'tab-settings') {
+        if (window.loadAutoBankPref) {
+            window.loadAutoBankPref();
         }
     } else if (tabId === 'tab-guild') {
         window.loadUnlocks();
@@ -2889,6 +2899,114 @@ window.toggleDiscordStreakPref = async function () {
     } catch (e) {
         console.error('Discord streak alerts preferences update failed:', e);
         checkbox.checked = !enabled;
+    }
+};
+
+// Auto-Bank pickups toggle controllers (synchronized across Settings and Bank tabs)
+window.syncAutoBankCheckboxes = function (enabled) {
+    document.querySelectorAll('[data-auto-bank-toggle]').forEach(cb => {
+        cb.checked = Boolean(enabled);
+    });
+};
+
+window.setAutoBankStatus = function (text, isError = false) {
+    document.querySelectorAll('[data-auto-bank-status]').forEach(el => {
+        if (!text) {
+            el.style.display = 'none';
+            el.textContent = '';
+            return;
+        }
+        el.textContent = text;
+        el.style.color = isError ? '#ff6b6b' : '#00ff88';
+        el.style.display = 'block';
+    });
+};
+
+window.loadAutoBankPref = async function () {
+    const userStr = sessionStorage.getItem('psobb_user');
+    if (userStr) {
+        try {
+            const user = JSON.parse(userStr);
+            if (typeof user.auto_bank === 'boolean') {
+                window.syncAutoBankCheckboxes(user.auto_bank);
+            }
+        } catch (e) { /* ignore parse error */ }
+    }
+
+    try {
+        const response = await fetch('/api/toggle_auto_bank.php', {
+            method: 'GET',
+            credentials: 'same-origin',
+            cache: 'no-store'
+        });
+        if (!response.ok) return;
+        const data = await response.json();
+        if (data && data.success && typeof data.auto_bank === 'boolean') {
+            window.syncAutoBankCheckboxes(data.auto_bank);
+            const curStr = sessionStorage.getItem('psobb_user');
+            if (curStr) {
+                try {
+                    const user = JSON.parse(curStr);
+                    user.auto_bank = data.auto_bank;
+                    sessionStorage.setItem('psobb_user', JSON.stringify(user));
+                } catch (e) { /* ignore */ }
+            }
+        }
+    } catch (e) {
+        console.error('Failed to load Auto-Bank preference:', e);
+    }
+};
+
+window.toggleAutoBankPref = async function (sourceEl) {
+    const checkboxes = Array.from(document.querySelectorAll('[data-auto-bank-toggle]'));
+    if (checkboxes.length === 0) return;
+
+    const target = sourceEl || checkboxes[0];
+    const enabled = Boolean(target.checked);
+
+    window.syncAutoBankCheckboxes(enabled);
+    checkboxes.forEach(cb => { cb.disabled = true; });
+    window.setAutoBankStatus(_t('Saving Auto-Bank setting...'), false);
+
+    try {
+        const response = await fetch('/api/toggle_auto_bank.php', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRF-Token': window.getCSRFToken()
+            },
+            body: JSON.stringify({ auto_bank: enabled })
+        });
+        let data = null;
+        try {
+            data = await response.json();
+        } catch (parseErr) {
+            data = null;
+        }
+        if (response.ok && data && data.success) {
+            const saved = Boolean(data.auto_bank);
+            window.syncAutoBankCheckboxes(saved);
+            const curStr = sessionStorage.getItem('psobb_user');
+            if (curStr) {
+                try {
+                    const user = JSON.parse(curStr);
+                    user.auto_bank = saved;
+                    sessionStorage.setItem('psobb_user', JSON.stringify(user));
+                } catch (e) { /* ignore */ }
+            }
+            window.setAutoBankStatus(data.message || _t('Auto-Bank setting updated.'), false);
+        } else {
+            const reverted = (data && typeof data.auto_bank === 'boolean') ? data.auto_bank : !enabled;
+            window.syncAutoBankCheckboxes(reverted);
+            window.setAutoBankStatus((data && data.error) ? data.error : _t('Failed to update Auto-Bank setting.'), true);
+        }
+    } catch (e) {
+        console.error('Auto-Bank preferences update failed:', e);
+        window.syncAutoBankCheckboxes(!enabled);
+        window.setAutoBankStatus(_t('Connection error while updating Auto-Bank setting.'), true);
+    } finally {
+        checkboxes.forEach(cb => { cb.disabled = false; });
     }
 };
 

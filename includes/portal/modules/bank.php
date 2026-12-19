@@ -12,6 +12,26 @@ $existing_slots = $existing_slots ?? [0];
                     <?php endforeach; ?>
                 </div>
                 <div
+                    style="border: 1px solid rgba(0, 255, 255, 0.15); background: rgba(0, 10, 20, 0.5); padding: 1.25rem; border-radius: 10px; margin-bottom: 1.25rem;">
+                    <div class="switch-container" style="margin-bottom: 10px;">
+                        <div class="switch-label-block">
+                            <h4><?= __('Auto-Bank Pickups (Blue Burst)') ?></h4>
+                            <p><?= __('Automatically route floor pickups to your character\'s own bank once your inventory reaches 29+ items. Off by default; also toggleable in-game with $autobank.') ?>
+                            </p>
+                        </div>
+                        <label class="switch">
+                            <input type="checkbox" id="bank-auto-bank-toggle" data-auto-bank-toggle onchange="toggleAutoBankPref(this)">
+                            <span class="slider"></span>
+                        </label>
+                    </div>
+                    <div data-auto-bank-status style="margin-bottom: 8px; font-size: 0.82rem; display: none;"></div>
+                    <ul style="margin: 0; padding-left: 18px; font-size: 0.78rem; color: #aaa; line-height: 1.45;">
+                        <li><?= __('29+ items threshold: triggers at 29+ inventory items with your character\'s own bank selected (shared bank, Battle/Challenge mode, Meseta, and items joining an existing inventory stack still pick up normally).') ?></li>
+                        <li><?= __('Full bank or stack: falls back cleanly to a normal inventory pick-up—no items are lost.') ?></li>
+                        <li><?= __('Quest items: items routed to your bank may need to be withdrawn at the bank counter if a quest checks your inventory.') ?></li>
+                    </ul>
+                </div>
+                <div
                     style="border: 1px solid rgba(0, 255, 255, 0.15); background: rgba(0, 10, 20, 0.5); padding: 1.5rem; border-radius: 10px;">
                     <div class="item-grid-title" style="flex-wrap:wrap; gap:10px; margin-bottom:1rem;">
                         <span style="display:inline-flex; align-items:center; gap:8px; color:#00ffff;"><i class="fas fa-vault" style="font-size:0.95rem;"></i> <?= __('Bank Vault') ?></span>
