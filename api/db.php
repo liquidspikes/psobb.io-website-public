@@ -45,8 +45,11 @@ function get_db(bool $reset = false)
         // per-player batch processing; user-facing redemptions must wait them out.
         $db->busyTimeout(30000);
 
-        // High-concurrency optimizations
-        $db->exec("PRAGMA journal_mode = WAL;");
+        // High-concurrency optimizations (skip WAL mode negotiation if already active)
+        $currentJournalMode = strtolower((string) $db->querySingle('PRAGMA journal_mode'));
+        if ($currentJournalMode !== 'wal') {
+            $db->exec("PRAGMA journal_mode = WAL;");
+        }
         $db->exec("PRAGMA synchronous = NORMAL;");
         $db->exec("PRAGMA temp_store = MEMORY;");
         $db->exec("PRAGMA cache_size = -8000;");  // 8MB page cache
@@ -64,6 +67,61 @@ function get_db(bool $reset = false)
         return $dbInstance;
     } catch (Exception $e) {
         throw $e;
+    }
+}
+
+/**
+ * Safely finalizes an SQLite3Result and closes its SQLite3Stmt so WAL read cursors
+ * never linger across subsequent write locks.
+ */
+function db_finalize_stmt($res, $stmt = null): void
+{
+    if ($res instanceof SQLite3Result) {
+        $res->finalize();
+    }
+    if ($stmt instanceof SQLite3Stmt) {
+        $stmt->close();
+    }
+}
+
+/**
+ * Executes a write callback inside BEGIN IMMEDIATE with transient SQLITE_BUSY retries.
+ */
+function db_exec_write_tx(SQLite3 $db, callable $fn, int $attempts = 5, int $baseSleepMs = 40)
+{
+    $attempts = max(1, $attempts);
+    for ($attempt = 1; $attempt <= $attempts; $attempt++) {
+        $startedTx = false;
+        try {
+            try {
+                $db->exec("BEGIN IMMEDIATE");
+                $startedTx = true;
+            } catch (Exception $txErr) {
+                $msg = strtolower($txErr->getMessage());
+                if (strpos($msg, 'within a transaction') === false) {
+                    throw $txErr;
+                }
+            }
+
+            $result = $fn($db);
+            if ($startedTx) {
+                $db->exec("COMMIT");
+            }
+            return $result;
+        } catch (Exception $e) {
+            if ($startedTx) {
+                try {
+                    @$db->exec("ROLLBACK");
+                } catch (Throwable $ignored) {}
+            }
+            $msg = strtolower($e->getMessage());
+            $isBusy = (strpos($msg, 'database is locked') !== false || strpos($msg, 'database table is locked') !== false);
+            if (!$isBusy || $attempt >= $attempts) {
+                throw $e;
+            }
+            $jitterMs = mt_rand(0, $baseSleepMs);
+            usleep(($baseSleepMs * $attempt + $jitterMs) * 1000);
+        }
     }
 }
 

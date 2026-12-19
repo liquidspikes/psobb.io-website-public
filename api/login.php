@@ -99,45 +99,57 @@ try {
         // Supplementary Web Data
         // ----------------------------------------------------------------------
         // Fetch external integrations (like Discord OAuth limits) from the local SQLite DB
+        // and immediately finalize read cursors before acquiring any WAL write lock.
         $stmt = $db->prepare("SELECT email, discord_id, language, receive_system_mail, receive_discord_streak_msg FROM users WHERE username = :username");
         $stmt->bindValue(':username', $username, SQLITE3_TEXT);
         $res = $stmt->execute();
         $row = $res ? $res->fetchArray(SQLITE3_ASSOC) : false;
+        db_finalize_stmt($res, $stmt);
         
         $discord_id = $row ? $row['discord_id'] : null;
         $receive_system_mail = $row && isset($row['receive_system_mail']) ? (int)$row['receive_system_mail'] : 1;
         $receive_discord_streak_msg = $row && isset($row['receive_discord_streak_msg']) ? (int)$row['receive_discord_streak_msg'] : 1;
 
         $legacyPlaceholder = $username . '_legacy@' . get_server_address();
-        if ($row === false) {
-            // Create user row for legacy/in-game created accounts on first website login
-            $ins = $db->prepare("INSERT OR IGNORE INTO users (username, email, account_id, receive_system_mail, receive_discord_streak_msg) VALUES (:u, :e, :aid, 1, 1)");
-            $ins->bindValue(':u', $username, SQLITE3_TEXT);
-            $ins->bindValue(':e', $legacyPlaceholder, SQLITE3_TEXT);
-            $ins->bindValue(':aid', $user_account['AccountID'], SQLITE3_INTEGER);
-            $ins->execute();
-            $dbEmail = $legacyPlaceholder;
-        } else {
-            // Self-healing: ensure account_id in SQLite is perfectly in sync with NewServ's active AccountID
-            $upd = $db->prepare("UPDATE users SET account_id = :aid WHERE username = :username");
-            $upd->bindValue(':aid', $user_account['AccountID'], SQLITE3_INTEGER);
-            $upd->bindValue(':username', $username, SQLITE3_TEXT);
-            $upd->execute();
-            $dbEmail = $row['email'] ?? $legacyPlaceholder;
-        }
+        $dbEmail = ($row === false) ? $legacyPlaceholder : ($row['email'] ?? $legacyPlaceholder);
 
         $isLegacyEmail = empty($dbEmail) || (bool)preg_match('/_legacy@/i', $dbEmail);
         $cleanEmail = $isLegacyEmail ? '' : $dbEmail;
         $legacyEmail = $isLegacyEmail ? $dbEmail : '';
 
-        // Check for pending unconfirmed email request
+        // Check for pending unconfirmed email request before opening the write transaction
         $pendStmt = $db->prepare("SELECT new_email FROM email_confirmations WHERE account_id = :aid AND confirmed_at IS NULL AND expires_at > :now ORDER BY id DESC LIMIT 1");
         $pendStmt->bindValue(':aid', $user_account['AccountID'], SQLITE3_INTEGER);
         $pendStmt->bindValue(':now', time(), SQLITE3_INTEGER);
         $pendRes = $pendStmt->execute();
         $pendRow = $pendRes ? $pendRes->fetchArray(SQLITE3_ASSOC) : null;
+        db_finalize_stmt($pendRes, $pendStmt);
         $pendingEmail = $pendRow ? trim($pendRow['new_email'] ?? '') : '';
         $isPendingEmail = !empty($pendingEmail);
+
+        // Batch the user sync and daily login record in one short BEGIN IMMEDIATE transaction with retry.
+        db_exec_write_tx($db, static function (SQLite3 $conn) use ($row, $username, $legacyPlaceholder, $user_account): void {
+            if ($row === false) {
+                $ins = $conn->prepare("INSERT OR IGNORE INTO users (username, email, account_id, receive_system_mail, receive_discord_streak_msg) VALUES (:u, :e, :aid, 1, 1)");
+                $ins->bindValue(':u', $username, SQLITE3_TEXT);
+                $ins->bindValue(':e', $legacyPlaceholder, SQLITE3_TEXT);
+                $ins->bindValue(':aid', $user_account['AccountID'], SQLITE3_INTEGER);
+                $insRes = $ins->execute();
+                db_finalize_stmt($insRes, $ins);
+            } else {
+                $upd = $conn->prepare("UPDATE users SET account_id = :aid WHERE username = :username");
+                $upd->bindValue(':aid', $user_account['AccountID'], SQLITE3_INTEGER);
+                $upd->bindValue(':username', $username, SQLITE3_TEXT);
+                $updRes = $upd->execute();
+                db_finalize_stmt($updRes, $upd);
+            }
+
+            $streakStmt = $conn->prepare("INSERT OR IGNORE INTO daily_logins (account_id, login_date) VALUES (:aid, :date)");
+            $streakStmt->bindValue(':aid', $user_account['AccountID'], SQLITE3_INTEGER);
+            $streakStmt->bindValue(':date', date('Y-m-d'), SQLITE3_TEXT);
+            $streakRes = $streakStmt->execute();
+            db_finalize_stmt($streakRes, $streakStmt);
+        });
 
         $user_account['email'] = $cleanEmail;
         $user_account['legacy_email'] = $legacyEmail;
@@ -160,13 +172,6 @@ try {
         
         $lang = $row && $row['language'] ? $row['language'] : 'en';
         setcookie('psobb_lang', $lang, time() + 31536000, '/');
-
-        // Record website login for the player's daily streak tracking.
-        // This ensures they don't lose their streak just because they didn't log into the game client.
-        $streak_stmt = $db->prepare("INSERT OR IGNORE INTO daily_logins (account_id, login_date) VALUES (:aid, :date)");
-        $streak_stmt->bindValue(':aid', $user_account['AccountID'], SQLITE3_INTEGER);
-        $streak_stmt->bindValue(':date', date('Y-m-d'), SQLITE3_TEXT);
-        $streak_stmt->execute();
 
         // Grant any missing starter bounties for the current daily/weekly periods across all account characters.
         if (bounty_rework_enabled()) {

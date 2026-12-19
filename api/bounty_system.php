@@ -474,7 +474,12 @@ function bounty_count($db, $acc, $char, $where, array $binds = [], $pool = null)
     foreach ($sb + $binds as $k => $v) {
         $stmt->bindValue($k, $v[0], $v[1]);
     }
-    $row = $stmt->execute()->fetchArray(SQLITE3_NUM);
+    $res = $stmt->execute();
+    $row = $res ? $res->fetchArray(SQLITE3_NUM) : false;
+    if ($res instanceof SQLite3Result) {
+        $res->finalize();
+    }
+    $stmt->close();
     return (int) ($row[0] ?? 0);
 }
 
@@ -711,9 +716,15 @@ function bounty_earn($db, $acc, $char, array $client, $pool, $cadence, $tier, $s
     $ins->bindValue(':pool', $pool, SQLITE3_TEXT);
     $ins->bindValue(':src', $source, SQLITE3_TEXT);
     $ins->bindValue(':meta', json_encode($meta), SQLITE3_TEXT);
-    if (!$ins->execute()) {
+    $insRes = $ins->execute();
+    if (!$insRes) {
+        $ins->close();
         return null;
     }
+    if ($insRes instanceof SQLite3Result) {
+        $insRes->finalize();
+    }
+    $ins->close();
     $mid = $db->lastInsertRowID();
     $stored_char = (bounty_pool_scope($pool) === 'account') ? '' : (string) $char;
     $pm = $db->prepare("INSERT INTO player_missions (account_id, character_name, mission_id, status, period_key, expires_at, earned_at, rerolled, progress)
@@ -724,7 +735,11 @@ function bounty_earn($db, $acc, $char, array $client, $pool, $cadence, $tier, $s
     $pm->bindValue(':pk', $period, $period === null ? SQLITE3_NULL : SQLITE3_TEXT);
     $pm->bindValue(':exp', $expires, $expires === null ? SQLITE3_NULL : SQLITE3_INTEGER);
     $pm->bindValue(':now', $now, SQLITE3_INTEGER);
-    $pm->execute();
+    $pmRes = $pm->execute();
+    if ($pmRes instanceof SQLite3Result) {
+        $pmRes->finalize();
+    }
+    $pm->close();
     $id = $db->lastInsertRowID();
     $display = ($stored_char === '') ? 'Account Wide' : $stored_char;
     if (PHP_SAPI === 'cli') {
@@ -2005,7 +2020,12 @@ function bounty_load_account_psochar_clients($db, int $accId, ?string $usernameH
     try {
         $stmt = $db->prepare("SELECT username FROM users WHERE account_id = :acc LIMIT 1");
         $stmt->bindValue(':acc', $accId, SQLITE3_INTEGER);
-        $uRow = $stmt->execute()->fetchArray(SQLITE3_ASSOC);
+        $uRes = $stmt->execute();
+        $uRow = $uRes ? $uRes->fetchArray(SQLITE3_ASSOC) : false;
+        if ($uRes instanceof SQLite3Result) {
+            $uRes->finalize();
+        }
+        $stmt->close();
         if ($uRow && trim((string) $uRow['username']) !== '') {
             $uDb = strtolower(trim((string) $uRow['username']));
             if (!in_array($uDb, $candidates, true)) {
@@ -2195,7 +2215,12 @@ function bounty_ensure_account_login_starters($db, int $accId, ?string $username
         foreach ($sb + [':pool' => [$pool, SQLITE3_TEXT], ':cad' => [$cadence, SQLITE3_TEXT], ':now' => [(int) $now, SQLITE3_INTEGER]] as $k => $v) {
             $stmt->bindValue($k, $v[0], $v[1]);
         }
-        $row = $stmt->execute()->fetchArray(SQLITE3_NUM);
+        $res = $stmt->execute();
+        $row = $res ? $res->fetchArray(SQLITE3_NUM) : false;
+        if ($res instanceof SQLite3Result) {
+            $res->finalize();
+        }
+        $stmt->close();
         return (int) ($row[0] ?? 0);
     };
 
@@ -2223,7 +2248,12 @@ function bounty_ensure_account_login_starters($db, int $accId, ?string $username
                               LIMIT 1");
     $expCheck->bindValue(':acc', $accId, SQLITE3_INTEGER);
     $expCheck->bindValue(':now', (int) $now, SQLITE3_INTEGER);
-    $hasExpired = (bool) $expCheck->execute()->fetchArray(SQLITE3_NUM);
+    $expRes = $expCheck->execute();
+    $hasExpired = (bool) ($expRes ? $expRes->fetchArray(SQLITE3_NUM) : false);
+    if ($expRes instanceof SQLite3Result) {
+        $expRes->finalize();
+    }
+    $expCheck->close();
 
     $needsAny = $hasExpired;
     if (!$needsAny && $battle_on && $poolMissingCount('', 'battle', 'daily', $battleTarget) > 0) {
@@ -2245,22 +2275,14 @@ function bounty_ensure_account_login_starters($db, int $accId, ?string $username
         return 0;
     }
 
-    $startedTx = false;
-    try {
-        $db->exec("BEGIN IMMEDIATE");
-        $startedTx = true;
-    } catch (Exception $e) {
-        // Proceed inline when caller already opened a transaction.
-    }
-
-    $granted = 0;
-    try {
-        bounty_expire_sweep($db, $now);
+    $grantWork = static function (SQLite3 $conn) use ($accId, $now, $battle_on, $challenge_on, $battleTarget, $challengeTarget, $primaryClient, $stdTargets, $stdDailyTarget, $stdWeeklyTarget, $poolMissingCount): int {
+        $granted = 0;
+        bounty_expire_sweep($conn, $now);
 
         if ($battle_on) {
             $missing = $poolMissingCount('', 'battle', 'daily', $battleTarget);
             for ($i = 0; $i < $missing; $i++) {
-                if (bounty_earn($db, $accId, '', $primaryClient, 'battle', 'daily', bounty_roll_battle_tier(), 'login', [], $now)) {
+                if (bounty_earn($conn, $accId, '', $primaryClient, 'battle', 'daily', bounty_roll_battle_tier(), 'login', [], $now)) {
                     $granted++;
                 }
             }
@@ -2268,7 +2290,7 @@ function bounty_ensure_account_login_starters($db, int $accId, ?string $username
         if ($challenge_on) {
             $missing = $poolMissingCount('', 'challenge', 'weekly', $challengeTarget);
             for ($i = 0; $i < $missing; $i++) {
-                if (bounty_earn($db, $accId, '', $primaryClient, 'challenge', 'weekly', bounty_roll_challenge_tier(), 'login', [], $now)) {
+                if (bounty_earn($conn, $accId, '', $primaryClient, 'challenge', 'weekly', bounty_roll_challenge_tier(), 'login', [], $now)) {
                     $granted++;
                 }
             }
@@ -2277,24 +2299,42 @@ function bounty_ensure_account_login_starters($db, int $accId, ?string $username
             $charNameForRow = ($cKey !== '') ? (string) $cKey : ($cClient['Name'] ?? '');
             $missingDaily = $poolMissingCount($cKey, 'standard', 'daily', $stdDailyTarget, ['login', 'completion']);
             for ($i = 0; $i < $missingDaily; $i++) {
-                if (bounty_earn($db, $accId, $charNameForRow, $cClient, 'standard', 'daily', bounty_roll_free_tier(), 'login', [], $now)) {
+                if (bounty_earn($conn, $accId, $charNameForRow, $cClient, 'standard', 'daily', bounty_roll_free_tier(), 'login', [], $now)) {
                     $granted++;
                 }
             }
             $missingWeekly = $poolMissingCount($cKey, 'standard', 'weekly', $stdWeeklyTarget, ['login', 'completion']);
             for ($i = 0; $i < $missingWeekly; $i++) {
-                if (bounty_earn($db, $accId, $charNameForRow, $cClient, 'standard', 'weekly', bounty_roll_free_tier(), 'login', [], $now)) {
+                if (bounty_earn($conn, $accId, $charNameForRow, $cClient, 'standard', 'weekly', bounty_roll_free_tier(), 'login', [], $now)) {
                     $granted++;
                 }
             }
         }
 
+        return $granted;
+    };
+
+    try {
+        if (function_exists('db_exec_write_tx')) {
+            return (int) db_exec_write_tx($db, $grantWork);
+        }
+
+        $startedTx = false;
+        try {
+            $db->exec("BEGIN IMMEDIATE");
+            $startedTx = true;
+        } catch (Exception $e) {
+            if (stripos($e->getMessage(), 'within a transaction') === false) {
+                throw $e;
+            }
+        }
+        $granted = $grantWork($db);
         if ($startedTx) {
             $db->exec("COMMIT");
         }
         return $granted;
     } catch (Exception $e) {
-        if ($startedTx) {
+        if (isset($startedTx) && $startedTx) {
             @$db->exec("ROLLBACK");
         }
         error_log("[BOUNTY] starter grant failed for account {$accId}: " . $e->getMessage());
