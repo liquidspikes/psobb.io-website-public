@@ -32,6 +32,28 @@
                             </label>
                         </div>
 
+                        <!-- Auto-Bank pickups toggle (Blue Burst) -->
+                        <div
+                            style="padding: 15px; border: 1px solid rgba(0, 255, 255, 0.2); background: rgba(0, 10, 20, 0.4); border-radius: 8px;">
+                            <div class="switch-container" style="margin-bottom: 10px;">
+                                <div class="switch-label-block">
+                                    <h4><?= __('Auto-Bank Pickups (Blue Burst)') ?></h4>
+                                    <p><?= __('Automatically route floor pickups to your character\'s own bank once your inventory reaches 29+ items. Off by default; also toggleable in-game with $autobank.') ?>
+                                    </p>
+                                </div>
+                                <label class="switch">
+                                    <input type="checkbox" id="auto-bank-toggle" data-auto-bank-toggle onchange="toggleAutoBankPref(this)">
+                                    <span class="slider"></span>
+                                </label>
+                            </div>
+                            <div data-auto-bank-status style="margin-bottom: 8px; font-size: 0.82rem; display: none;"></div>
+                            <ul style="margin: 0; padding-left: 18px; font-size: 0.78rem; color: #aaa; line-height: 1.45;">
+                                <li><?= __('29+ items threshold: triggers at 29+ inventory items with your character\'s own bank selected (shared bank, Battle/Challenge mode, Meseta, and items joining an existing inventory stack still pick up normally).') ?></li>
+                                <li><?= __('Full bank or stack: falls back cleanly to a normal inventory pick-up—no items are lost.') ?></li>
+                                <li><?= __('Quest items: items routed to your bank may need to be withdrawn at the bank counter if a quest checks your inventory.') ?></li>
+                            </ul>
+                        </div>
+
                         <!-- Account Recovery Email -->
                         <div
                             style="padding: 15px; border: 1px solid rgba(0, 255, 255, 0.2); background: rgba(0, 10, 20, 0.4); border-radius: 8px;">

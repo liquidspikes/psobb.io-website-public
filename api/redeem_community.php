@@ -114,22 +114,25 @@ try {
     // 1. Verify online character, spawn status, and active game room
     $onlineCharacter = newserv_require_online_character((int) $accId, null, ['require_in_game' => true]);
 
-    $raw_reward = $event['reward_item_string'];
-    $num_drops = 1;
+    require_once __DIR__ . '/community_rewards.php';
+
+    $raw_reward = (string)($event['reward_item_string'] ?? '');
     $contribution = intval($event['contribution_count'] ?? 0);
-    
-    if (stripos($raw_reward, '3x Random Rare Drops') !== false || stripos($raw_reward, '3_RANDOM_RARE_FIT_FOR_LEVEL') !== false) {
+    $is_winter_pool = community_event_is_winter_pool($raw_reward);
+    $is_random_rare_pool = (stripos($raw_reward, '3x Random Rare Drops') !== false || stripos($raw_reward, '3_RANDOM_RARE_FIT_FOR_LEVEL') !== false);
+    $num_drops = community_event_drop_count($contribution);
+    $pd_reward = community_event_photon_drop_reward($contribution, $is_top_3);
+
+    if ($is_winter_pool) {
+        $random_items = community_event_roll_winter_drops($num_drops);
+        $raw_string = implode(',', $random_items);
+    } elseif ($is_random_rare_pool) {
         if (!function_exists('get_reward_item')) {
             require_once 'reward_tables.php';
         }
         $charLevel = intval($onlineCharacter['Level'] ?? 1);
         $charClass = pso_resolve_class_name($onlineCharacter['CharClass'] ?? $onlineCharacter['Class'] ?? 'HUmar');
-        
-        $num_drops = 1 + floor($contribution / 50);
-        if ($num_drops > 10) {
-            $num_drops = 10;
-        }
-        
+
         $random_items = [];
         for ($i = 0; $i < $num_drops; $i++) {
             $categories = ['Weapon', 'Armor', 'Shield'];
@@ -139,15 +142,6 @@ try {
         $raw_string = implode(',', $random_items);
     } else {
         $raw_string = str_ireplace(' and ', ',', $raw_reward);
-    }
-
-    if ($is_top_3) {
-        $meseta_reward = 100000;
-    } else {
-        $meseta_reward = 5000 + (floor($contribution / 50) * 5000);
-        if ($meseta_reward > 50000) {
-            $meseta_reward = 50000;
-        }
     }
     if ($is_top_3 && !empty($event['top_3_reward_item_string'])) {
         $choices = array_map('trim', explode('|', $event['top_3_reward_item_string']));
@@ -167,9 +161,9 @@ try {
     }
 
     $raw_string = trim($raw_string, ',');
-    
-    // Always append the calculated Meseta reward
-    $raw_string .= ',' . $meseta_reward . ' Meseta';
+
+    // Append scaled Photon Drop currency payout
+    $raw_string .= ',Photon Drop x' . $pd_reward;
     
     // Atomic reservation: set reward_claimed = 2 (in-progress) to lock out concurrent requests
     if ($execCommunityClaimUpdate($db, 2, (int)$event_id, (int)$accId, 0) === 0) {
@@ -207,11 +201,13 @@ try {
     }
     $lockedRedeeming = false;
     
-    // Construct a rich success message confirming the exact quantity of random rares and Meseta dispensed
-    if (stripos($raw_reward, '3x Random Rare Drops') !== false || stripos($raw_reward, '3_RANDOM_RARE_FIT_FOR_LEVEL') !== false) {
-        $msg = "Community Reward ($num_drops random rare drops and " . number_format($meseta_reward) . " Meseta) dispensed in-game!";
+    // Construct a rich success message confirming the exact quantity of drops and Photon Drops dispensed
+    if ($is_winter_pool) {
+        $msg = "Community Reward ($num_drops Winter Solstice drops and {$pd_reward}x Photon Drops) dispensed in-game!";
+    } elseif ($is_random_rare_pool) {
+        $msg = "Community Reward ($num_drops random rare drops and {$pd_reward}x Photon Drops) dispensed in-game!";
     } else {
-        $msg = "Community Reward dispensed in-game!";
+        $msg = "Community Reward (+ {$pd_reward}x Photon Drops) dispensed in-game!";
     }
     echo json_encode(["success" => true, "message" => $msg]);
 

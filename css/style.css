@@ -3666,3 +3666,198 @@ body.pwa-standalone .logo-text {
     border-color: #ffaa00;
 }
 
+/* Release Notes Page & Homepage Card */
+.rn-count-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: rgba(0, 255, 255, 0.1);
+    border: 1px solid rgba(0, 255, 255, 0.35);
+    color: var(--pso-blue);
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.85rem;
+}
+
+.rn-controls-panel {
+    background: var(--pso-panel);
+    border: 1px solid rgba(0, 255, 255, 0.3);
+    border-radius: 6px;
+    padding: 1rem 1.25rem;
+    margin-bottom: 1.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+}
+
+.rn-search-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.rn-search-input {
+    flex: 1;
+    padding: 9px 12px;
+    background: rgba(0, 0, 0, 0.45);
+    border: 1px solid rgba(0, 255, 255, 0.3);
+    border-radius: 4px;
+    color: #fff;
+    font-size: 0.95rem;
+}
+
+.rn-search-input:focus {
+    outline: none;
+    border-color: var(--pso-blue);
+    box-shadow: 0 0 8px rgba(0, 255, 255, 0.25);
+}
+
+.rn-clear-btn {
+    padding: 8px 14px;
+    background: rgba(255, 165, 0, 0.15);
+    border: 1px solid var(--pso-orange);
+    color: var(--pso-orange);
+    border-radius: 4px;
+    cursor: pointer;
+    font-family: 'Share Tech Mono', monospace;
+}
+
+.rn-jump-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.rn-jump-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 4px;
+    background: rgba(0, 255, 255, 0.08);
+    border: 1px solid rgba(0, 255, 255, 0.25);
+    color: #d9faff;
+    text-decoration: none;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.8rem;
+    transition: border-color 0.2s, background 0.2s;
+}
+
+.rn-jump-pill:hover,
+.rn-jump-pill.is-latest {
+    border-color: var(--pso-blue);
+    background: rgba(0, 255, 255, 0.16);
+    color: #fff;
+}
+
+.rn-card-meta {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 0.65rem;
+}
+
+.rn-badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 0.78rem;
+    font-weight: bold;
+    font-family: 'Share Tech Mono', monospace;
+}
+
+.rn-badge-latest {
+    background: var(--pso-blue);
+    color: #001218;
+}
+
+.rn-badge-id {
+    background: rgba(255, 165, 0, 0.18);
+    border: 1px solid rgba(255, 165, 0, 0.5);
+    color: var(--pso-orange);
+}
+
+.rn-date {
+    font-size: 0.85rem;
+    color: rgba(255, 255, 255, 0.7);
+    font-family: 'Share Tech Mono', monospace;
+}
+
+.rn-permalink,
+.rn-archive-link {
+    color: var(--pso-blue);
+    text-decoration: none;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.85rem;
+}
+
+.rn-permalink:hover,
+.rn-archive-link:hover {
+    text-decoration: underline;
+}
+
+.rn-card-latest,
+.release-note-home-card {
+    border-color: rgba(0, 255, 255, 0.75);
+}
+
+.rn-subheading {
+    margin: 1rem 0 0.45rem 0;
+    color: var(--pso-orange);
+    font-size: 1.05rem;
+    font-family: 'Share Tech Mono', monospace;
+}
+
+.rn-body p {
+    margin: 0.55rem 0;
+}
+
+.rn-body ul {
+    margin: 0.45rem 0 0.65rem 1.35rem;
+    padding-left: 0.4rem;
+    line-height: 1.6;
+}
+
+.rn-body ul ul {
+    margin-top: 0.35rem;
+    margin-bottom: 0.35rem;
+}
+
+.rn-body li {
+    margin-bottom: 0.35rem;
+}
+
+.rn-body code {
+    background: rgba(0, 0, 0, 0.55);
+    border: 1px solid rgba(0, 255, 255, 0.25);
+    border-radius: 3px;
+    padding: 1px 5px;
+    color: #9efeff;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.88em;
+}
+
+.rn-body a {
+    color: var(--pso-blue);
+    text-decoration: underline;
+}
+
+.rn-home-footer {
+    margin-top: 1rem;
+    padding-top: 0.85rem;
+    border-top: 1px solid rgba(0, 255, 255, 0.18);
+    display: flex;
+    justify-content: flex-end;
+}
+
+.rn-home-btn {
+    padding: 8px 16px;
+    font-size: 0.9rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
