@@ -94,7 +94,7 @@ function rerollTekkerDropStats(SQLite3 $db, string $dropId, array $dropRow): arr
         $base = (int)($dropRow['base_' . $s] ?? 0);
         if ($base > 0) {
             $v = $variances[random_int(0, 4)];
-            $out[$s] = max(0, min(tekkerMaxStatCap($s), $base + $v));
+            $out[$s] = max(5, min(tekkerMaxStatCap($s), $base + $v));
         } else {
             $out[$s] = 0;
         }
@@ -160,12 +160,12 @@ try {
                         $b = rollWeightedHitBase();
                         $v = $variances[random_int(0, 4)];
                         $baseMap[$cat] = $b;
-                        $activeMap[$cat] = max(0, min(55, $b + $v));
+                        $activeMap[$cat] = max(5, min(55, $b + $v));
                     } else {
                         $b = random_int(3, 16) * 5;
                         $v = $variances[random_int(0, 4)];
                         $baseMap[$cat] = $b;
-                        $activeMap[$cat] = max(0, min(90, $b + $v));
+                        $activeMap[$cat] = max(5, min(90, $b + $v));
                     }
                 }
 
