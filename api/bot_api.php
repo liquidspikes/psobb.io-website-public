@@ -255,6 +255,7 @@ if ($action === 'get_player') {
 
     // --- Resolve BB username from /y/accounts ---
     $bb_username = strtolower(trim($user['username']));
+    $last_player_name = '';
     $account_info = [];
     $url = $NEWSERV_API_URL . "/y/accounts";
     $data = @file_get_contents($url);
@@ -265,6 +266,9 @@ if ($action === 'get_player') {
                 if ($acc['AccountID'] == $user['account_id']) {
                     if (isset($acc['BBLicenses'][0]['UserName'])) {
                         $bb_username = strtolower(trim($acc['BBLicenses'][0]['UserName']));
+                    }
+                    if (!empty($acc['LastPlayerName'])) {
+                        $last_player_name = trim((string)$acc['LastPlayerName']);
                     }
                     $account_info = [
                         'guild_card' => $acc['AccountID'] ?? null,
@@ -322,6 +326,8 @@ if ($action === 'get_player') {
             $characters[] = ['slot' => $slot, 'exists' => false, 'error' => 'parse_failed'];
             continue;
         }
+        $mtime = @filemtime($path);
+        $parsed['last_played_at'] = $mtime !== false ? (int)$mtime : 0;
 
         // --- Overlay live data if this slot is the active character ---
         foreach ($live_clients as $c) {
@@ -330,6 +336,12 @@ if ($action === 'get_player') {
             // Match by slot index OR by name if slot isn't set
             if ($liveSlot === $slot || ($liveSlot < 0 && $liveName === $parsed['name'])) {
                 $parsed['is_online']    = true;
+                $parsed['is_active']    = true;
+                if (!empty($liveName)) {
+                    $last_player_name = trim((string)$liveName);
+                } elseif (!empty($parsed['name'])) {
+                    $last_player_name = trim((string)$parsed['name']);
+                }
                 $parsed['lobby_id']     = $c['LobbyID']      ?? null;
                 $parsed['floor']        = $c['LocationFloor'] ?? null;
                 $parsed['location_x']   = $c['LocationX']    ?? null;
@@ -417,6 +429,7 @@ if ($action === 'get_player') {
         'account_id'       => $user['account_id'],
         'language'         => $user['language'] ?? 'en',
         'is_online'        => $is_online,
+        'LastPlayerName'   => $last_player_name !== '' ? $last_player_name : null,
         'account'          => $account_info,
         'shared_bank'      => $shared_bank,
         'characters'       => $characters,
